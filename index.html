@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Focus Snap - 截图工具</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      overflow: hidden;
+    }
+
+    .container {
+      text-align: center;
+      max-width: 600px;
+      padding: 2rem;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 1rem;
+      font-weight: 600;
+    }
+
+    .subtitle {
+      font-size: 1.2rem;
+      margin-bottom: 2rem;
+      opacity: 0.9;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1.5rem;
+      margin: 2rem 0;
+    }
+
+    .feature-card {
+      background: rgba(255, 255, 255, 0.15);
+      padding: 1.5rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      transition: transform 0.3s ease, background 0.3s ease;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-5px);
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .feature-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+
+    .feature-desc {
+      font-size: 0.9rem;
+      opacity: 0.8;
+    }
+
+    .shortcut {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-family: monospace;
+      margin: 0 0.2rem;
+    }
+
+    .btn {
+      background: #007bff;
+      color: white;
+      border: none;
+      padding: 12px 30px;
+      font-size: 1rem;
+      border-radius: 25px;
+      cursor: pointer;
+      margin-top: 1rem;
+      transition: background 0.3s ease, transform 0.2s ease;
+      font-weight: 500;
+    }
+
+    .btn:hover {
+      background: #0056b3;
+      transform: scale(1.05);
+    }
+
+    .recent-screenshots {
+      margin-top: 2rem;
+      width: 100%;
+    }
+
+    .recent-title {
+      font-size: 1.2rem;
+      margin-bottom: 1rem;
+      font-weight: 500;
+    }
+
+    .screenshot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 1rem;
+    }
+
+    .screenshot-item {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .screenshot-item:hover {
+      transform: scale(1.1);
+    }
+
+    .screenshot-item img {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 6px;
+    }
+
+    footer {
+      margin-top: 2rem;
+      font-size: 0.9rem;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Focus Snap</h1>
+    <p class="subtitle">随时随地截图，无需依赖聊天工具</p>
+    
+    <div class="features">
+      <div class="feature-card">
+        <div class="feature-title">快速截图</div>
+        <div class="feature-desc">使用快捷键 <span class="shortcut">Ctrl/Cmd + Shift + S</span> 快速启动</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-title">多种模式</div>
+        <div class="feature-desc">支持全屏、窗口、区域等多种截图模式</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-title">即时编辑</div>
+        <div class="feature-desc">内置编辑器，可直接添加标注和文字</div>
+      </div>
+    </div>
+
+    <button class="btn" id="screenshot-btn">立即截图</button>
+
+    <div class="recent-screenshots">
+      <div class="recent-title">最近截图</div>
+      <div class="screenshot-grid" id="screenshot-grid">
+        <!-- Recent screenshots will be populated here -->
+        <div class="screenshot-item">暂无截图</div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Focus Snap v1.0 · 轻松截图，专注工作</p>
+    </footer>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
