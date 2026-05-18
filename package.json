@@ -1,27 +1,48 @@
 {
   "name": "focus-snap",
   "version": "1.0.0",
-  "description": "A standalone screenshot tool that allows users to take screenshots anytime without relying on chat tools",
-  "main": "main.js",
+  "description": "A cross-platform screenshot tool",
+  "main": "./out/main/index.js",
   "scripts": {
-    "start": "electron .",
-    "build": "electron-builder",
-    "dev": "nodemon --exec electron ."
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "postinstall": "electron-builder install-app-deps",
+    "build:win": "npm run build && electron-builder --win",
+    "build:mac": "npm run build && electron-builder --mac",
+    "build:linux": "npm run build && electron-builder --linux",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com-personal:zhongyuan202020/focus-snap.git"
   },
   "keywords": [
     "screenshot",
-    "utility",
-    "productivity"
+    "electron",
+    "react",
+    "cross-platform"
   ],
-  "author": "Focus Snap Team",
+  "author": "",
   "license": "MIT",
-  "devDependencies": {
-    "electron": "^28.0.0",
-    "electron-builder": "^24.0.0",
-    "nodemon": "^3.0.0"
-  },
   "dependencies": {
-    "jimp": "^0.22.0",
-    "sharp": "^0.32.6"
+    "electron-store": "^10.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@electron-toolkit/preload": "^3.0.1",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^35.1.2",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^3.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.4.2"
   }
 }
