@@ -2,7 +2,7 @@ import { app, BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { registerScreenshotShortcut, unregisterAll } from './shortcut'
-import { registerIpcHandlers, setPendingScreenshotData } from './ipc'
+import { registerIpcHandlers, setPendingScreenshotData, setOverlayWindowRef } from './ipc'
 import { createTray, destroyTray } from './tray'
 import { getSettings } from './store'
 import { captureFullScreen, showPermissionGuide } from './screenshot'
@@ -38,16 +38,19 @@ function createMainWindow(): BrowserWindow {
 function createOverlayWindow(): BrowserWindow {
   const primaryDisplay = screen.getPrimaryDisplay()
   const { width, height } = primaryDisplay.size
+  const { x, y } = primaryDisplay.bounds
 
   const overlay = new BrowserWindow({
+    x,
+    y,
     width,
     height,
-    fullscreen: true,
     frame: false,
     transparent: true,
     resizable: false,
     skipTaskbar: true,
-    alwaysOnTop: true,
+    hasShadow: false,
+    type: 'desktop',       // macOS: 不切换空间
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -65,7 +68,14 @@ function createOverlayWindow(): BrowserWindow {
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.setVisibleOnAllWorkspaces(true)
 
-  overlay.on('closed', () => { overlayWindow = null })
+  overlay.on('closed', () => {
+    overlayWindow = null
+    setOverlayWindowRef(null)
+    // 遮罩关闭后清掉暂存数据
+    setPendingScreenshotData(null)
+  })
+
+  setOverlayWindowRef(overlay)
 
   return overlay
 }
@@ -102,6 +112,12 @@ function createSettingsWindow(): BrowserWindow {
 
 /** 截图 + 显示遮罩 */
 async function startScreenshot(): Promise<void> {
+  // 防止重复打开：如果已有遮罩窗口，忽略本次触发
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    console.log('[Focus Snap] 遮罩已存在，忽略')
+    return
+  }
+
   console.log('[Focus Snap] 快捷键触发截图')
 
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -124,9 +140,6 @@ async function startScreenshot(): Promise<void> {
   setPendingScreenshotData(imageDataUrl)
 
   // 创建遮罩窗口
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.close()
-  }
   overlayWindow = createOverlayWindow()
 }
 

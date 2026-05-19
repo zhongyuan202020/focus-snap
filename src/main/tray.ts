@@ -47,7 +47,6 @@ export function createTray(onOpenSettings: () => void, onScreenshot?: () => void
   const menuItems: Electron.MenuItemConstructorOptions[] = [
     {
       label: '截图',
-      accelerator: 'CommandOrControl+Shift+A',
       click: onScreenshot
     },
     { type: 'separator' },

@@ -6,6 +6,7 @@ import { getSettings, setSettings } from './store'
 
 let screenshotCallback: (() => void) | null = null
 let pendingScreenshotData: string | null = null
+let overlayWindowRef: BrowserWindow | null = null
 
 export function setPendingScreenshotData(data: string | null): void {
   pendingScreenshotData = data
@@ -13,6 +14,10 @@ export function setPendingScreenshotData(data: string | null): void {
 
 export function getPendingScreenshotData(): string | null {
   return pendingScreenshotData
+}
+
+export function setOverlayWindowRef(win: BrowserWindow | null): void {
+  overlayWindowRef = win
 }
 
 export function registerIpcHandlers(cb: () => void): void {
@@ -106,9 +111,8 @@ export function registerIpcHandlers(cb: () => void): void {
 
   // ── 窗口 ──
   ipcMain.handle(IPC.CLOSE_OVERLAY, () => {
-    const win = BrowserWindow.getFocusedWindow()
-    if (win) {
-      win.close()
+    if (overlayWindowRef && !overlayWindowRef.isDestroyed()) {
+      overlayWindowRef.close()
     }
     return { success: true as const }
   })
