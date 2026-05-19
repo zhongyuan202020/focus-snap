@@ -2,13 +2,15 @@ import { app, BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { registerScreenshotShortcut, unregisterAll } from './shortcut'
-import { registerIpcHandlers } from './ipc'
+import { registerIpcHandlers, setPendingScreenshotData } from './ipc'
+import { IPC } from '../shared/types'
 import { createTray, destroyTray } from './tray'
 import { getSettings } from './store'
 
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
+let pendingScreenshotData: string | null = null // 截图数据暂存
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -59,7 +61,6 @@ function createOverlayWindow(): BrowserWindow {
     }
   })
 
-  // 加载渲染层（通过 hash 区分页面：遮罩页 / 设置页）
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     overlay.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/#/overlay`)
   } else {
@@ -70,6 +71,10 @@ function createOverlayWindow(): BrowserWindow {
 
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.setVisibleOnAllWorkspaces(true)
+
+  overlay.on('closed', () => {
+    overlayWindow = null
+  })
 
   return overlay
 }
@@ -110,12 +115,69 @@ function createSettingsWindow(): BrowserWindow {
   return win
 }
 
-/** 启动截图流程 */
+/** 截图 + 显示遮罩 */
 async function startScreenshot(): Promise<void> {
   // 隐藏主窗口
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.hide()
   }
+
+  let imageDataUrl: string | null = null
+
+  // 先用 desktopCapturer 尝试截图
+  try {
+    const { captureFullScreenDesktopCapturer } = require('./screenshot')
+    const img = await captureFullScreenDesktopCapturer()
+    imageDataUrl = img.toDataURL()
+  } catch {
+    // desktopCapturer 失败 → 用主窗口的 renderer 执行 getDisplayMedia
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      console.error('[Focus Snap] 无可用窗口进行截图')
+      return
+    }
+    try {
+      imageDataUrl = await mainWindow.webContents.executeJavaScript(`
+        (async () => {
+          try {
+            const stream = await navigator.mediaDevices.getDisplayMedia({
+              video: { width: { ideal: screen.width }, height: { ideal: screen.height } },
+              audio: false
+            });
+            const track = stream.getVideoTracks()[0];
+            const result = await new Promise((resolve, reject) => {
+              const video = document.createElement('video');
+              video.srcObject = stream;
+              video.onloadedmetadata = () => {
+                video.play();
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0);
+                track.stop();
+                stream.getTracks().forEach(t => t.stop());
+                resolve(canvas.toDataURL('image/png'));
+              };
+              video.onerror = reject;
+            });
+            return result;
+          } catch(e) {
+            return null;
+          }
+        })()
+      `)
+      if (!imageDataUrl) {
+        console.error('[Focus Snap] 用户取消了屏幕选择')
+        return
+      }
+    } catch (err) {
+      console.error('[Focus Snap] 截图失败:', err)
+      return
+    }
+  }
+
+  // 暂存截图数据，供 overlay 窗口通过 IPC 读取
+  setPendingScreenshotData(imageDataUrl)
 
   // 创建遮罩窗口
   if (overlayWindow && !overlayWindow.isDestroyed()) {

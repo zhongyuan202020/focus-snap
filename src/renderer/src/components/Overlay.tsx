@@ -39,9 +39,13 @@ export default function Overlay() {
   canUndoRef.current = history.canUndo
   canRedoRef.current = history.canRedo
 
-  // 加载截图
+  // 通过 IPC 读取主进程暂存的截图数据
   useEffect(() => {
-    window.electronAPI.captureScreen().then((url) => {
+    window.electronAPI.getCapturedScreenshot().then((url) => {
+      if (!url) {
+        setError('未接收到截图数据')
+        return
+      }
       setScreenshotUrl(url)
 
       const img = new Image()
@@ -57,7 +61,7 @@ export default function Overlay() {
       }
       img.src = url
     }).catch((err) => {
-      setError(err.message || '截图失败')
+      setError(err.message || '截图加载失败')
     })
   }, [])
 

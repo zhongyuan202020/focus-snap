@@ -9,6 +9,12 @@ const electronAPI = {
       throw new Error(r.error)
     }),
 
+  getCapturedScreenshot: (): Promise<string | null> =>
+    ipcRenderer.invoke(IPC.GET_CAPTURED).then((r: any) => {
+      if (r.success) return r.data as string
+      throw new Error(r.error)
+    }),
+
   saveToClipboard: (dataUrl: string): Promise<void> =>
     ipcRenderer.invoke(IPC.SAVE_CLIPBOARD, dataUrl).then((r: any) => {
       if (r.success) return

@@ -2,6 +2,7 @@
 export const IPC = {
   // 截图
   CAPTURE: 'screenshot:capture',
+  GET_CAPTURED: 'screenshot:get-captured',
   SAVE_CLIPBOARD: 'screenshot:save-to-clipboard',
   SAVE_FILE: 'screenshot:save-to-file',
 

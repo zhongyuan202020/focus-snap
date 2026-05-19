@@ -1,10 +1,19 @@
 import { ipcMain, app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { IPC, type AppSettings } from '../shared/types'
-import { captureFullScreen, copyToClipboard, saveToFile } from './screenshot'
+import { captureFullScreenDesktopCapturer, copyToClipboard, saveToFile } from './screenshot'
 import { reregisterShortcut, isShortcutRegistered, unregisterAll } from './shortcut'
 import { getSettings, setSettings } from './store'
 
 let screenshotCallback: (() => void) | null = null
+let pendingScreenshotData: string | null = null
+
+export function setPendingScreenshotData(data: string | null): void {
+  pendingScreenshotData = data
+}
+
+export function getPendingScreenshotData(): string | null {
+  return pendingScreenshotData
+}
 
 export function registerIpcHandlers(cb: () => void): void {
   screenshotCallback = cb
@@ -12,11 +21,21 @@ export function registerIpcHandlers(cb: () => void): void {
   // ── 截图 ──
   ipcMain.handle(IPC.CAPTURE, async () => {
     try {
-      const image = await captureFullScreen()
+      const image = await captureFullScreenDesktopCapturer()
       return { success: true as const, data: image.toDataURL() }
     } catch (err) {
-      return { success: false as const, error: `截图失败: ${(err as Error).message}` }
+      const msg = err instanceof Error ? err.message : String(err ?? '未知错误')
+      return { success: false as const, error: `截图失败: ${msg}` }
     }
+  })
+
+  // overlay 请求截图数据（由 startScreenshot 提前捕获并暂存）
+  ipcMain.handle(IPC.GET_CAPTURED, () => {
+    const data = getPendingScreenshotData()
+    if (!data) {
+      return { success: false as const, error: '没有可用的截图数据' }
+    }
+    return { success: true as const, data }
   })
 
   ipcMain.handle(IPC.SAVE_CLIPBOARD, async (_event, dataUrl: string) => {
