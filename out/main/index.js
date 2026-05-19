@@ -10,6 +10,7 @@ const assert = require("node:assert");
 const os = require("node:os");
 require("node:events");
 require("node:stream");
+const child_process = require("child_process");
 const isObject = (value) => {
   const type2 = typeof value;
   return value !== null && (type2 === "object" || type2 === "function");
@@ -16082,6 +16083,70 @@ function getDefaultSavePath() {
   return `FocusSnap_${formattedDate}_${formattedTime}.png`;
 }
 let overlayWindow = null;
+function getWindowBounds() {
+  if (process.platform !== "darwin") return [];
+  try {
+    const script = `
+      tell application "System Events"
+        set windowList to {}
+        set visibleProcesses to every process whose visible is true
+        repeat with proc in visibleProcesses
+          try
+            set winList to every window of proc
+            repeat with w in winList
+              try
+                set pos to position of w
+                set sz to size of w
+                set winName to name of w
+                set end of windowList to {id:(id of w), name:winName, x:(item 1 of pos), y:(item 2 of pos), width:(item 1 of sz), height:(item 2 of sz)}
+              end try
+            end repeat
+          end try
+        end repeat
+      end tell
+      return windowList
+    `;
+    const output = child_process.execSync(`osascript -e '${script.replace(/'/g, "'\\''")}'`, {
+      timeout: 2e3,
+      encoding: "utf-8"
+    }).trim();
+    if (!output) return [];
+    const windows2 = [];
+    const items2 = output.split("}, {");
+    for (const item of items2) {
+      const clean = item.replace(/[{}]/g, "");
+      const m = clean.match(/id:(\d+),\s*name:"([^"]*)",\s*x:(-?\d+),\s*y:(-?\d+),\s*width:(\d+),\s*height:(\d+)/);
+      if (m) {
+        windows2.push({
+          id: parseInt(m[1]),
+          title: m[2],
+          x: parseInt(m[3]),
+          y: parseInt(m[4]),
+          width: parseInt(m[5]),
+          height: parseInt(m[6])
+        });
+      }
+    }
+    const allDisplays = electron.screen.getAllDisplays();
+    const totalBounds = allDisplays.reduce(
+      (acc, d) => {
+        acc.x = Math.min(acc.x, d.bounds.x);
+        acc.y = Math.min(acc.y, d.bounds.y);
+        acc.width = Math.max(acc.width, d.bounds.x + d.bounds.width);
+        acc.height = Math.max(acc.height, d.bounds.y + d.bounds.height);
+        return acc;
+      },
+      { x: 0, y: 0, width: 0, height: 0 }
+    );
+    return windows2.filter((w) => {
+      if (w.width < 100 || w.height < 50) return false;
+      const overlapsScreen = w.x + w.width > totalBounds.x && w.x < totalBounds.width && w.y + w.height > totalBounds.y && w.y < totalBounds.height;
+      return overlapsScreen;
+    });
+  } catch {
+    return [];
+  }
+}
 async function startScreenshot(mainWindow2) {
   try {
     mainWindow2?.hide();
@@ -16098,6 +16163,8 @@ async function startScreenshot(mainWindow2) {
     }
     const source = sources[0];
     const screenshotDataUrl = source.thumbnail.toDataURL();
+    const windowBounds = getWindowBounds();
+    console.log(`[FocusSnap] Detected ${windowBounds.length} visible windows`);
     const displays = electron.screen.getAllDisplays();
     const bounds = displays.reduce(
       (acc, display) => {
@@ -16130,7 +16197,7 @@ async function startScreenshot(mainWindow2) {
       }
     });
     overlayWindow.webContents.on("did-finish-load", () => {
-      overlayWindow?.webContents.send("screenshot:capture", screenshotDataUrl, displays);
+      overlayWindow?.webContents.send("screenshot:capture", screenshotDataUrl, displays, windowBounds);
     });
     if (process.env.ELECTRON_RENDERER_URL) {
       overlayWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}#/overlay`);
@@ -16160,10 +16227,39 @@ function closeOverlay() {
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
+function createTrayIcon() {
+  const size = 22;
+  const buffer = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const offset = i * 4;
+    const x = i % size;
+    const y = Math.floor(i / size);
+    const cx = size / 2;
+    const cy = size / 2;
+    const dist2 = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
+    if (dist2 < size / 2 - 1) {
+      if (dist2 > size / 2 - 4) {
+        buffer[offset] = 180;
+        buffer[offset + 1] = 180;
+        buffer[offset + 2] = 190;
+      } else {
+        buffer[offset] = 255;
+        buffer[offset + 1] = 255;
+        buffer[offset + 2] = 255;
+      }
+    } else {
+      buffer[offset] = 0;
+      buffer[offset + 1] = 0;
+      buffer[offset + 2] = 0;
+    }
+    buffer[offset + 3] = dist2 < size / 2 - 1 ? 255 : 0;
+  }
+  return electron.nativeImage.createFromBuffer(buffer, { width: size, height: size });
+}
 function createMainWindow() {
   mainWindow = new electron.BrowserWindow({
-    width: 400,
-    height: 500,
+    width: 500,
+    height: 700,
     show: false,
     frame: true,
     resizable: true,
@@ -16178,10 +16274,10 @@ function createMainWindow() {
   mainWindow.on("ready-to-show", () => {
     mainWindow?.show();
   });
-  mainWindow.on("close", (event) => {
+  mainWindow.on("close", () => {
     if (!isQuitting) {
-      event.preventDefault();
-      mainWindow?.hide();
+      isQuitting = true;
+      electron.app.quit();
     }
   });
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -16191,7 +16287,7 @@ function createMainWindow() {
   }
 }
 function createTray() {
-  const icon = electron.nativeImage.createEmpty();
+  const icon = createTrayIcon();
   tray = new electron.Tray(icon);
   const contextMenu = electron.Menu.buildFromTemplate([
     {
@@ -16218,41 +16314,47 @@ function createTray() {
   });
 }
 function registerScreenshotShortcut() {
-  const settings = getSettings();
-  const shortcut = settings.shortcut || "CommandOrControl+Shift+A";
-  electron.globalShortcut.register(shortcut, () => {
-    startScreenshot(mainWindow);
-  });
-}
-function checkScreenRecordingPermission() {
-  if (process.platform !== "darwin") {
-    return true;
+  try {
+    const settings = getSettings();
+    const shortcut = settings.shortcut || "CommandOrControl+Shift+A";
+    electron.globalShortcut.register(shortcut, () => {
+      startScreenshot(mainWindow);
+    });
+  } catch {
   }
-  const status = electron.systemPreferences.getMediaAccessStatus("screen");
-  return status === "granted";
+}
+function logPermissionWarning() {
+  if (process.platform !== "darwin") {
+    return;
+  }
+  try {
+    const status = electron.systemPreferences.getMediaAccessStatus("screen");
+    if (status !== "granted") {
+      console.warn(
+        "[FocusSnap] 屏幕录制权限未授予。截图功能可能不可用。\n当前状态: " + status + "\n打包应用后，前往：系统偏好设置 → 隐私与安全性 → 屏幕录制，勾选 FocusSnap.app"
+      );
+    }
+  } catch {
+    console.warn(
+      "[FocusSnap] 无法检测屏幕录制权限（开发模式正常现象）。\n打包为 .app 后截图功能会自动工作。"
+    );
+  }
 }
 electron.app.whenReady().then(() => {
   registerIpcHandlers();
   createMainWindow();
   createTray();
-  if (!checkScreenRecordingPermission()) {
-    require("electron").dialog.showMessageBoxSync({
-      type: "info",
-      title: "需要屏幕录制权限",
-      message: "FocusSnap 需要屏幕录制权限来进行截图。",
-      detail: "请前往 系统偏好设置 → 隐私与安全性 → 屏幕录制，勾选 FocusSnap 后重新启动应用。",
-      buttons: ["我知道了"]
-    });
-  }
+  logPermissionWarning();
   registerScreenshotShortcut();
 });
 electron.app.on("will-quit", () => {
   electron.globalShortcut.unregisterAll();
 });
 electron.app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    electron.app.quit();
+  if (!isQuitting) {
+    isQuitting = true;
   }
+  electron.app.quit();
 });
 electron.ipcMain.on("settings:shortcutChanged", (_event, newShortcut) => {
   electron.globalShortcut.unregisterAll();

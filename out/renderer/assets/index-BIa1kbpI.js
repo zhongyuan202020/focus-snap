@@ -12543,10 +12543,16 @@ const generateId = () => {
   annotationCounter++;
   return `annotation-${annotationCounter}-${Date.now()}`;
 };
-const useStore = create((set, get) => ({
+const useStore = create((set) => ({
   // Screenshot
   screenshotDataUrl: null,
   setScreenshotDataUrl: (dataUrl) => set({ screenshotDataUrl: dataUrl }),
+  // Screenshot size
+  screenshotSize: null,
+  setScreenshotSize: (size) => set({ screenshotSize: size }),
+  // Edit mode
+  editMode: "idle",
+  setEditMode: (mode) => set({ editMode: mode }),
   // Selection
   selectionStart: null,
   selectionEnd: null,
@@ -12555,11 +12561,6 @@ const useStore = create((set, get) => ({
   // Crop area
   cropArea: null,
   setCropArea: (area) => set({ cropArea: area }),
-  // Viewport
-  viewportOffset: { x: 0, y: 0 },
-  setViewportOffset: (offset) => set({ viewportOffset: offset }),
-  viewportScale: 1,
-  setViewportScale: (scale) => set({ viewportScale: scale }),
   // Tools
   activeTool: "rect",
   setActiveTool: (tool) => set({ activeTool: tool }),
@@ -12603,22 +12604,37 @@ const useStore = create((set, get) => ({
   setFontSize: (size) => set({ fontSize: size }),
   // Displays
   displays: [],
-  setDisplays: (displays) => set({ displays })
+  setDisplays: (displays) => set({ displays }),
+  // Reset overlay state
+  resetOverlay: () => set({
+    screenshotDataUrl: null,
+    screenshotSize: null,
+    editMode: "idle",
+    selectionStart: null,
+    selectionEnd: null,
+    cropArea: null,
+    annotations: [],
+    annotationHistory: [],
+    isDrawing: false,
+    currentAnnotation: null
+  })
 }));
 const CanvasEditor = () => {
   const canvasRef = reactExports.useRef(null);
   const containerRef = reactExports.useRef(null);
-  reactExports.useRef(null);
+  const screenshotImageRef = reactExports.useRef(null);
   const screenshotDataUrl = useStore((s) => s.screenshotDataUrl);
+  const editMode = useStore((s) => s.editMode);
+  const setEditMode = useStore((s) => s.setEditMode);
   const selectionStart = useStore((s) => s.selectionStart);
   const selectionEnd = useStore((s) => s.selectionEnd);
   const setSelectionStart = useStore((s) => s.setSelectionStart);
   const setSelectionEnd = useStore((s) => s.setSelectionEnd);
+  const cropArea = useStore((s) => s.cropArea);
   const setCropArea = useStore((s) => s.setCropArea);
   const activeTool = useStore((s) => s.activeTool);
   const annotations = useStore((s) => s.annotations);
   const addAnnotation = useStore((s) => s.addAnnotation);
-  useStore((s) => s.updateAnnotation);
   const isDrawing = useStore((s) => s.isDrawing);
   const setIsDrawing = useStore((s) => s.setIsDrawing);
   const currentAnnotation = useStore((s) => s.currentAnnotation);
@@ -12626,19 +12642,32 @@ const CanvasEditor = () => {
   const strokeColor = useStore((s) => s.strokeColor);
   const strokeWidth = useStore((s) => s.strokeWidth);
   const fontSize = useStore((s) => s.fontSize);
-  useStore((s) => s.viewportOffset);
-  useStore((s) => s.viewportScale);
   const undoAnnotation = useStore((s) => s.undoAnnotation);
-  const screenshotImageRef = reactExports.useRef(null);
+  const resetOverlay = useStore((s) => s.resetOverlay);
+  const scaleRef = reactExports.useRef(1);
   reactExports.useEffect(() => {
     if (!screenshotDataUrl) return;
     const img = new Image();
     img.onload = () => {
       screenshotImageRef.current = img;
+      fitCanvasToContainer(img.width, img.height);
       drawCanvas();
     };
     img.src = screenshotDataUrl;
   }, [screenshotDataUrl]);
+  const fitCanvasToContainer = (imgW, imgH) => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+    const containerW = container.clientWidth;
+    const containerH = container.clientHeight;
+    const scale = Math.min(containerW / imgW, containerH / imgH, 1);
+    scaleRef.current = scale;
+    canvas.width = imgW;
+    canvas.height = imgH;
+    canvas.style.width = `${imgW * scale}px`;
+    canvas.style.height = `${imgH * scale}px`;
+  };
   const drawCanvas = reactExports.useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -12646,32 +12675,49 @@ const CanvasEditor = () => {
     if (!ctx) return;
     const img = screenshotImageRef.current;
     if (!img) return;
-    canvas.width = img.width;
-    canvas.height = img.height;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0);
     annotations.forEach((annotation) => {
       drawAnnotation(ctx, annotation);
     });
-    if (selectionStart && selectionEnd) {
-      const x = Math.min(selectionStart.x, selectionEnd.x);
-      const y = Math.min(selectionStart.y, selectionEnd.y);
-      const w = Math.abs(selectionEnd.x - selectionStart.x);
-      const h = Math.abs(selectionEnd.y - selectionStart.y);
+    if (isDrawing && currentAnnotation) {
+      drawAnnotation(ctx, currentAnnotation);
+    }
+    if (editMode === "selecting" && selectionStart && selectionEnd) {
+      drawSelectionRect(ctx, selectionStart, selectionEnd);
+    }
+    if (editMode === "selected" && cropArea) {
+      drawDarkOverlay(ctx, cropArea, img.width, img.height);
       ctx.strokeStyle = "#00aaff";
       ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
-      ctx.strokeRect(x, y, w, h);
       ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
-      ctx.fillRect(0, 0, img.width, y);
-      ctx.fillRect(0, y + h, img.width, img.height - y - h);
-      ctx.fillRect(0, y, x, h);
-      ctx.fillRect(x + w, y, img.width - x - w, h);
+      ctx.strokeRect(cropArea.x, cropArea.y, cropArea.width, cropArea.height);
     }
-  }, [annotations, selectionStart, selectionEnd]);
+  }, [annotations, editMode, selectionStart, selectionEnd, cropArea, isDrawing, currentAnnotation]);
   reactExports.useEffect(() => {
     drawCanvas();
   }, [drawCanvas]);
+  const drawDarkOverlay = (ctx, area, imgW, imgH) => {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.fillRect(0, 0, imgW, area.y);
+    ctx.fillRect(0, area.y + area.height, imgW, imgH - area.y - area.height);
+    ctx.fillRect(0, area.y, area.x, area.height);
+    ctx.fillRect(area.x + area.width, area.y, imgW - area.x - area.width, area.height);
+  };
+  const drawSelectionRect = (ctx, start, end) => {
+    const x = Math.min(start.x, end.x);
+    const y = Math.min(start.y, end.y);
+    const w = Math.abs(end.x - start.x);
+    const h = Math.abs(end.y - start.y);
+    const img = screenshotImageRef.current;
+    if (img) {
+      drawDarkOverlay(ctx, { x, y, width: w, height: h }, img.width, img.height);
+    }
+    ctx.strokeStyle = "#00aaff";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([]);
+    ctx.strokeRect(x, y, w, h);
+  };
   const drawAnnotation = (ctx, annotation) => {
     ctx.strokeStyle = annotation.color;
     ctx.lineWidth = annotation.lineWidth;
@@ -12737,39 +12783,63 @@ const CanvasEditor = () => {
       }
     }
   };
+  reactExports.useEffect(() => {
+    if (!isDrawing) return;
+    let animFrameId;
+    const animate = () => {
+      drawCanvas();
+      animFrameId = requestAnimationFrame(animate);
+    };
+    animFrameId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animFrameId);
+  }, [isDrawing, drawCanvas]);
   const getCanvasPos = (clientX, clientY) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
     return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
+      x: Math.round((clientX - rect.left) / scaleRef.current),
+      y: Math.round((clientY - rect.top) / scaleRef.current)
     };
+  };
+  const isInsideCropArea = (x, y) => {
+    if (!cropArea) return false;
+    return x >= cropArea.x && x <= cropArea.x + cropArea.width && y >= cropArea.y && y <= cropArea.y + cropArea.height;
   };
   const handleMouseDown = (e) => {
-    if (activeTool === "select") return;
     const pos = getCanvasPos(e.clientX, e.clientY);
-    setSelectionStart(pos);
-    setSelectionEnd(pos);
-    setIsDrawing(true);
-    const newAnnotation = {
-      id: "",
-      type: activeTool,
-      x: pos.x,
-      y: pos.y,
-      width: 0,
-      height: 0,
-      color: strokeColor,
-      lineWidth: strokeWidth,
-      fontSize
-    };
-    setCurrentAnnotation(newAnnotation);
+    if (editMode === "idle") {
+      setSelectionStart(pos);
+      setSelectionEnd(pos);
+      setEditMode("selecting");
+    } else if (editMode === "selected") {
+      if (activeTool === "select") {
+        setCropArea(null);
+        setSelectionStart(pos);
+        setSelectionEnd(pos);
+        setEditMode("selecting");
+      } else if (isInsideCropArea(pos.x, pos.y)) {
+        setIsDrawing(true);
+        const newAnnotation = {
+          id: "",
+          type: activeTool,
+          x: pos.x,
+          y: pos.y,
+          width: 0,
+          height: 0,
+          color: strokeColor,
+          lineWidth: strokeWidth,
+          fontSize
+        };
+        setCurrentAnnotation(newAnnotation);
+      }
+    }
   };
   const handleMouseMove = (e) => {
-    if (!isDrawing || !selectionStart) return;
     const pos = getCanvasPos(e.clientX, e.clientY);
-    setSelectionEnd(pos);
-    if (currentAnnotation) {
+    if (editMode === "selecting") {
+      setSelectionEnd(pos);
+    } else if (editMode === "selected" && isDrawing && currentAnnotation) {
       setCurrentAnnotation({
         ...currentAnnotation,
         width: pos.x - currentAnnotation.x,
@@ -12778,63 +12848,86 @@ const CanvasEditor = () => {
     }
   };
   const handleMouseUp = () => {
-    if (!isDrawing || !currentAnnotation || !selectionStart || !selectionEnd) return;
-    setIsDrawing(false);
-    const x = Math.min(selectionStart.x, selectionEnd.x);
-    const y = Math.min(selectionStart.y, selectionEnd.y);
-    const w = Math.abs(selectionEnd.x - selectionStart.x);
-    const h = Math.abs(selectionEnd.y - selectionStart.y);
-    if (w > 5 && h > 5) {
-      setCropArea({ x, y, width: w, height: h });
+    if (editMode === "selecting" && selectionStart && selectionEnd) {
+      const x = Math.min(selectionStart.x, selectionEnd.x);
+      const y = Math.min(selectionStart.y, selectionEnd.y);
+      const w = Math.abs(selectionEnd.x - selectionStart.x);
+      const h = Math.abs(selectionEnd.y - selectionStart.y);
+      if (w > 10 && h > 10) {
+        setCropArea({ x, y, width: w, height: h });
+        setEditMode("selected");
+        setSelectionStart(null);
+        setSelectionEnd(null);
+      } else {
+        setSelectionStart(null);
+        setSelectionEnd(null);
+        setEditMode("idle");
+      }
+    } else if (editMode === "selected" && isDrawing && currentAnnotation) {
+      setIsDrawing(false);
+      const w = Math.abs(currentAnnotation.width);
+      const h = Math.abs(currentAnnotation.height);
+      const x = currentAnnotation.width < 0 ? currentAnnotation.x + currentAnnotation.width : currentAnnotation.x;
+      const y = currentAnnotation.height < 0 ? currentAnnotation.y + currentAnnotation.height : currentAnnotation.y;
+      if (w > 3 || h > 3) {
+        addAnnotation({
+          ...currentAnnotation,
+          x,
+          y,
+          width: w,
+          height: h
+        });
+      }
+      setCurrentAnnotation(null);
     }
-    if (Math.abs(currentAnnotation.width) > 3 || Math.abs(currentAnnotation.height) > 3) {
-      addAnnotation({
-        ...currentAnnotation,
-        x,
-        y,
-        width: w,
-        height: h
-      });
-    }
-    setSelectionStart(null);
-    setSelectionEnd(null);
-    setCurrentAnnotation(null);
   };
   reactExports.useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
-        window.electronAPI.cancelScreenshot();
+        if (editMode === "selected") {
+          window.electronAPI.cancelScreenshot();
+          resetOverlay();
+        } else if (editMode === "selecting") {
+          setSelectionStart(null);
+          setSelectionEnd(null);
+          setEditMode("idle");
+        } else {
+          window.electronAPI.cancelScreenshot();
+          resetOverlay();
+        }
       } else if (e.key === "z" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         undoAnnotation();
       } else if (e.key === "Enter") {
-        handleConfirm();
+        if (editMode === "selected") {
+          handleConfirm();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [editMode]);
   const handleConfirm = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const cropArea = useStore.getState().cropArea;
+    const currentCropArea = useStore.getState().cropArea;
     let outputDataUrl;
-    if (cropArea && cropArea.width > 10 && cropArea.height > 10) {
+    if (currentCropArea && currentCropArea.width > 10 && currentCropArea.height > 10) {
       const cropCanvas = document.createElement("canvas");
-      cropCanvas.width = cropArea.width;
-      cropCanvas.height = cropArea.height;
+      cropCanvas.width = currentCropArea.width;
+      cropCanvas.height = currentCropArea.height;
       const cropCtx = cropCanvas.getContext("2d");
       if (!cropCtx) return;
       cropCtx.drawImage(
         canvas,
-        cropArea.x,
-        cropArea.y,
-        cropArea.width,
-        cropArea.height,
+        currentCropArea.x,
+        currentCropArea.y,
+        currentCropArea.width,
+        currentCropArea.height,
         0,
         0,
-        cropArea.width,
-        cropArea.height
+        currentCropArea.width,
+        currentCropArea.height
       );
       outputDataUrl = cropCanvas.toDataURL("image/png");
     } else {
@@ -12842,6 +12935,7 @@ const CanvasEditor = () => {
     }
     await window.electronAPI.completeScreenshot(outputDataUrl);
     await window.electronAPI.closeOverlay();
+    resetOverlay();
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: containerRef, className: "canvas-container", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -12852,7 +12946,8 @@ const CanvasEditor = () => {
         onMouseDown: handleMouseDown,
         onMouseMove: handleMouseMove,
         onMouseUp: handleMouseUp,
-        onMouseLeave: handleMouseUp
+        onMouseLeave: handleMouseUp,
+        style: { cursor: editMode === "selected" && activeTool !== "select" ? "crosshair" : "default" }
       }
     ),
     !screenshotDataUrl && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "loading-overlay", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "loading-text", children: "正在加载截图..." }) })
@@ -12875,6 +12970,9 @@ const Toolbar = () => {
   const setStrokeWidth = useStore((s) => s.setStrokeWidth);
   const undoAnnotation = useStore((s) => s.undoAnnotation);
   const annotations = useStore((s) => s.annotations);
+  const editMode = useStore((s) => s.editMode);
+  const resetOverlay = useStore((s) => s.resetOverlay);
+  const isEditing = editMode === "selected";
   const handleConfirm = async () => {
     const canvas = document.querySelector("canvas");
     if (!canvas) return;
@@ -12903,11 +13001,13 @@ const Toolbar = () => {
     }
     await window.electronAPI.completeScreenshot(outputDataUrl);
     await window.electronAPI.closeOverlay();
+    resetOverlay();
   };
   const handleCancel = () => {
     window.electronAPI.cancelScreenshot();
+    resetOverlay();
   };
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "toolbar", children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "toolbar", style: { display: isEditing ? "flex" : "none" }, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "toolbar-group", children: TOOLS.map((tool) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "button",
       {
@@ -12968,6 +13068,7 @@ const Toolbar = () => {
 const Overlay = () => {
   const setScreenshotDataUrl = useStore((s) => s.setScreenshotDataUrl);
   const setDisplays = useStore((s) => s.setDisplays);
+  const editMode = useStore((s) => s.editMode);
   reactExports.useEffect(() => {
     window.electronAPI.onScreenshotCapture((dataUrl, displays) => {
       setScreenshotDataUrl(dataUrl);
@@ -12977,8 +13078,21 @@ const Overlay = () => {
       window.electronAPI.removeAllListeners("screenshot:capture");
     };
   }, [setScreenshotDataUrl, setDisplays]);
+  const getHint = () => {
+    switch (editMode) {
+      case "idle":
+        return "拖拽鼠标选择截图区域 · ESC 退出";
+      case "selecting":
+        return "松开鼠标确认选区 · ESC 取消选择";
+      case "selected":
+        return "编辑标注 · Enter 确认截图 · ESC 退出 · Ctrl+Z 撤销";
+      default:
+        return "";
+    }
+  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "overlay-container", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(CanvasEditor, {}),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "overlay-hint", children: getHint() }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(Toolbar, {})
   ] });
 };

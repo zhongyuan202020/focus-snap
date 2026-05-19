@@ -6,8 +6,8 @@ const api = {
   setSettings: (settings) => electron.ipcRenderer.invoke("settings:set", settings),
   // Screenshot
   onScreenshotCapture: (callback) => {
-    electron.ipcRenderer.on("screenshot:capture", (_event, dataUrl, displays) => {
-      callback(dataUrl, displays);
+    electron.ipcRenderer.on("screenshot:capture", (_event, dataUrl, displays, windowBounds) => {
+      callback(dataUrl, displays, windowBounds);
     });
   },
   completeScreenshot: (dataUrl) => electron.ipcRenderer.invoke("screenshot:complete", dataUrl),

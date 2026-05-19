@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type ToolType = 'rect' | 'ellipse' | 'arrow' | 'text' | 'mosaic' | 'select'
+export type ToolType = 'rect' | 'ellipse' | 'arrow' | 'text' | 'mosaic'
 
 export interface Annotation {
   id: string
@@ -15,28 +15,55 @@ export interface Annotation {
   fontSize?: number
 }
 
+export type EditMode = 'idle' | 'selecting' | 'selected'
+export type Phase = 'selection' | 'editing'
+
+/** Window bounding box from system (for auto-detection) */
+export interface WindowBounds {
+  id: number
+  title: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 interface StoreState {
   // Screenshot
   screenshotDataUrl: string | null
   setScreenshotDataUrl: (dataUrl: string | null) => void
 
-  // Selection
+  // Phase: selection (dark overlay) → editing (annotations)
+  phase: Phase
+  setPhase: (phase: Phase) => void
+
+  // All displays bounds (to compute total area)
+  displays: { x: number; y: number; width: number; height: number }[]
+  setDisplays: (displays: { x: number; y: number; width: number; height: number }[]) => void
+
+  // Window bounding boxes from the system
+  windowBounds: WindowBounds[]
+  setWindowBounds: (bounds: WindowBounds[]) => void
+
+  // Currently hovered window index (for auto-highlight)
+  hoveredWindowIndex: number | null
+  setHoveredWindowIndex: (idx: number | null) => void
+
+  // Edit mode: idle(等待选择) / selecting(正在拖拽) / selected(已选中)
+  editMode: EditMode
+  setEditMode: (mode: EditMode) => void
+
+  // Manual drag selection (phase 'selection' manual drag)
   selectionStart: { x: number; y: number } | null
   selectionEnd: { x: number; y: number } | null
   setSelectionStart: (point: { x: number; y: number } | null) => void
   setSelectionEnd: (point: { x: number; y: number } | null) => void
 
-  // Crop area (relative to screenshot)
+  // Crop area (confirmed region, relative to full screenshot)
   cropArea: { x: number; y: number; width: number; height: number } | null
   setCropArea: (area: { x: number; y: number; width: number; height: number } | null) => void
 
-  // Canvas viewer state
-  viewportOffset: { x: number; y: number }
-  setViewportOffset: (offset: { x: number; y: number }) => void
-  viewportScale: number
-  setViewportScale: (scale: number) => void
-
-  // Tools
+  // Tools (only active in 'editing' phase)
   activeTool: ToolType
   setActiveTool: (tool: ToolType) => void
 
@@ -63,9 +90,8 @@ interface StoreState {
   fontSize: number
   setFontSize: (size: number) => void
 
-  // Displays
-  displays: DisplayInfo[]
-  setDisplays: (displays: DisplayInfo[]) => void
+  // Reset all overlay state
+  resetOverlay: () => void
 }
 
 let annotationCounter = 0
@@ -74,10 +100,30 @@ const generateId = (): string => {
   return `annotation-${annotationCounter}-${Date.now()}`
 }
 
-export const useStore = create<StoreState>((set, get) => ({
+export const useStore = create<StoreState>((set) => ({
   // Screenshot
   screenshotDataUrl: null,
   setScreenshotDataUrl: (dataUrl) => set({ screenshotDataUrl: dataUrl }),
+
+  // Phase
+  phase: 'selection',
+  setPhase: (phase) => set({ phase }),
+
+  // Displays
+  displays: [],
+  setDisplays: (displays) => set({ displays }),
+
+  // Window bounds
+  windowBounds: [],
+  setWindowBounds: (bounds) => set({ windowBounds: bounds }),
+
+  // Hovered window
+  hoveredWindowIndex: null,
+  setHoveredWindowIndex: (idx) => set({ hoveredWindowIndex: idx }),
+
+  // Edit mode
+  editMode: 'idle',
+  setEditMode: (mode) => set({ editMode: mode }),
 
   // Selection
   selectionStart: null,
@@ -88,12 +134,6 @@ export const useStore = create<StoreState>((set, get) => ({
   // Crop area
   cropArea: null,
   setCropArea: (area) => set({ cropArea: area }),
-
-  // Viewport
-  viewportOffset: { x: 0, y: 0 },
-  setViewportOffset: (offset) => set({ viewportOffset: offset }),
-  viewportScale: 1,
-  setViewportScale: (scale) => set({ viewportScale: scale }),
 
   // Tools
   activeTool: 'rect',
@@ -144,7 +184,20 @@ export const useStore = create<StoreState>((set, get) => ({
   fontSize: 16,
   setFontSize: (size) => set({ fontSize: size }),
 
-  // Displays
-  displays: [],
-  setDisplays: (displays) => set({ displays: displays })
+  // Reset overlay state
+  resetOverlay: () =>
+    set({
+      screenshotDataUrl: null,
+      phase: 'selection',
+      windowBounds: [],
+      hoveredWindowIndex: null,
+      editMode: 'idle',
+      selectionStart: null,
+      selectionEnd: null,
+      cropArea: null,
+      annotations: [],
+      annotationHistory: [],
+      isDrawing: false,
+      currentAnnotation: null
+    })
 }))

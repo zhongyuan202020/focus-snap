@@ -1,28 +1,38 @@
 import React, { useEffect } from 'react'
 import { useStore } from '../store/useStore'
+import SelectionOverlay from './SelectionOverlay'
 import CanvasEditor from './CanvasEditor'
 import Toolbar from './Toolbar'
 
 const Overlay: React.FC = () => {
   const setScreenshotDataUrl = useStore((s) => s.setScreenshotDataUrl)
   const setDisplays = useStore((s) => s.setDisplays)
+  const setWindowBounds = useStore((s) => s.setWindowBounds)
+  const phase = useStore((s) => s.phase)
 
   useEffect(() => {
-    window.electronAPI.onScreenshotCapture((dataUrl, displays) => {
+    window.electronAPI.onScreenshotCapture((dataUrl, displays, windowBounds) => {
       setScreenshotDataUrl(dataUrl)
       setDisplays(displays)
+      setWindowBounds(windowBounds)
     })
 
     return () => {
       window.electronAPI.removeAllListeners('screenshot:capture')
     }
-  }, [setScreenshotDataUrl, setDisplays])
+  }, [setScreenshotDataUrl, setDisplays, setWindowBounds])
 
   return (
-    <div className="overlay-container">
-      <CanvasEditor />
-      <Toolbar />
-    </div>
+    <>
+      {phase === 'selection' ? (
+        <SelectionOverlay />
+      ) : (
+        <div className="editing-container">
+          <CanvasEditor />
+          <Toolbar />
+        </div>
+      )}
+    </>
   )
 }
 

@@ -20,47 +20,28 @@ const Toolbar: React.FC = () => {
   const setStrokeWidth = useStore((s) => s.setStrokeWidth)
   const undoAnnotation = useStore((s) => s.undoAnnotation)
   const annotations = useStore((s) => s.annotations)
+  const editMode = useStore((s) => s.editMode)
+  const resetOverlay = useStore((s) => s.resetOverlay)
 
-  const handleConfirm = async () => {
+  const isEditing = editMode === 'selected'
+
+  const handleConfirm = async (): Promise<void> => {
     const canvas = document.querySelector('canvas')
     if (!canvas) return
 
-    const cropArea = useStore.getState().cropArea
-    let outputDataUrl: string
-
-    if (cropArea && cropArea.width > 10 && cropArea.height > 10) {
-      const cropCanvas = document.createElement('canvas')
-      cropCanvas.width = cropArea.width
-      cropCanvas.height = cropArea.height
-      const cropCtx = cropCanvas.getContext('2d')
-      if (!cropCtx) return
-
-      cropCtx.drawImage(
-        canvas,
-        cropArea.x,
-        cropArea.y,
-        cropArea.width,
-        cropArea.height,
-        0,
-        0,
-        cropArea.width,
-        cropArea.height
-      )
-      outputDataUrl = cropCanvas.toDataURL('image/png')
-    } else {
-      outputDataUrl = canvas.toDataURL('image/png')
-    }
-
+    const outputDataUrl = canvas.toDataURL('image/png')
     await window.electronAPI.completeScreenshot(outputDataUrl)
     await window.electronAPI.closeOverlay()
+    resetOverlay()
   }
 
-  const handleCancel = () => {
+  const handleCancel = (): void => {
     window.electronAPI.cancelScreenshot()
+    resetOverlay()
   }
 
   return (
-    <div className="toolbar">
+    <div className="toolbar" style={{ display: isEditing ? 'flex' : 'none' }}>
       {/* Drawing Tools */}
       <div className="toolbar-group">
         {TOOLS.map((tool) => (

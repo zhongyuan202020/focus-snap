@@ -1,5 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
+export interface WindowBounds {
+  id: number
+  title: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 const api = {
   // Settings
   getSettings: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('settings:getAll'),
@@ -7,9 +16,11 @@ const api = {
     ipcRenderer.invoke('settings:set', settings),
 
   // Screenshot
-  onScreenshotCapture: (callback: (dataUrl: string, displays: Electron.Display[]) => void): void => {
-    ipcRenderer.on('screenshot:capture', (_event, dataUrl, displays) => {
-      callback(dataUrl, displays)
+  onScreenshotCapture: (
+    callback: (dataUrl: string, displays: Electron.Display[], windowBounds: WindowBounds[]) => void
+  ): void => {
+    ipcRenderer.on('screenshot:capture', (_event, dataUrl, displays, windowBounds) => {
+      callback(dataUrl, displays, windowBounds)
     })
   },
   completeScreenshot: (dataUrl: string): Promise<{ success: boolean; error?: string }> =>
