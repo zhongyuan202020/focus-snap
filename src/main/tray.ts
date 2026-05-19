@@ -38,13 +38,19 @@ function createTrayIcon(): Electron.NativeImage {
   return nativeImage.createFromBuffer(buf, { width: size, height: size })
 }
 
-export function createTray(onOpenSettings: () => void): Tray {
+export function createTray(onOpenSettings: () => void, onScreenshot?: () => void): Tray {
   const icon = createTrayIcon()
 
   tray = new Tray(icon)
   tray.setToolTip('Focus Snap')
 
-  const menu = Menu.buildFromTemplate([
+  const menuItems: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: '截图',
+      accelerator: 'CommandOrControl+Shift+A',
+      click: onScreenshot
+    },
+    { type: 'separator' },
     {
       label: '设置',
       click: onOpenSettings
@@ -56,7 +62,9 @@ export function createTray(onOpenSettings: () => void): Tray {
         app.quit()
       }
     }
-  ])
+  ]
+
+  const menu = Menu.buildFromTemplate(menuItems)
 
   tray.setContextMenu(menu)
 

@@ -1,12 +1,10 @@
-import { clipboard, dialog, BrowserWindow, screen } from 'electron'
+import { desktopCapturer, clipboard, dialog, BrowserWindow, screen } from 'electron'
 import * as fs from 'fs'
 
 /**
  * 全屏截图 — 使用 desktopCapturer API
- * 适用于已授权屏幕录制权限的环境
  */
-export async function captureFullScreenDesktopCapturer(): Promise<Electron.NativeImage> {
-  const { desktopCapturer } = require('electron')
+export async function captureFullScreen(): Promise<Electron.NativeImage> {
   const primaryDisplay = screen.getPrimaryDisplay()
   const { width, height } = primaryDisplay.size
 
@@ -25,86 +23,33 @@ export async function captureFullScreenDesktopCapturer(): Promise<Electron.Nativ
 }
 
 /**
- * 全屏截图 — 主入口
- * 优先用 desktopCapturer，失败则通过 IPC 让 renderer 用 getDisplayMedia 兜底
+ * 显示权限引导对话框
  */
-export async function captureFullScreen(win: BrowserWindow): Promise<Electron.NativeImage> {
-  // 先尝试 desktopCapturer
-  try {
-    return await captureFullScreenDesktopCapturer()
-  } catch (err) {
-    console.warn('[Focus Snap] desktopCapturer 失败，尝试 getDisplayMedia:', (err as Error).message)
-  }
+export function showPermissionGuide(errMsg: string): void {
+  const isMac = process.platform === 'darwin'
+  dialog.showErrorBox(
+    '需要屏幕录制权限',
+    isMac
+      ? `Focus Snap 需要屏幕录制权限才能截图。
 
-  // 兜底：让 renderer 用 getDisplayMedia
-  try {
-    const dataUrl = await win.webContents.executeJavaScript(`
-      (async () => {
-        try {
-          const stream = await navigator.mediaDevices.getDisplayMedia({
-            video: { width: { ideal: screen.width }, height: { ideal: screen.height } },
-            audio: false
-          });
-          const track = stream.getVideoTracks()[0];
-          const img = await new Promise((resolve, reject) => {
-            const video = document.createElement('video');
-            video.srcObject = stream;
-            video.onloadedmetadata = () => {
-              video.play();
-              const canvas = document.createElement('canvas');
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(video, 0, 0);
-              // 停止所有轨道
-              track.stop();
-              stream.getTracks().forEach(t => t.stop());
-              resolve(canvas.toDataURL('image/png'));
-            };
-            video.onerror = reject;
-          });
-          return img;
-        } catch(e) {
-          return null;
-        }
-      })()
-    `, true)
+错误: ${errMsg}
 
-    if (dataUrl) {
-      const { nativeImage } = require('electron')
-      return nativeImage.createFromDataURL(dataUrl)
-    }
-  } catch (err) {
-    console.error('[Focus Snap] getDisplayMedia 也失败了:', err)
-  }
+请前往：
+  系统设置 → 隐私与安全性 → 屏幕录制
+  → 勾选 "Terminal" 或 "iTerm2"（开发模式）
+  → 或勾选 "Focus Snap"（打包后）
 
-  throw new Error(
-    '截图失败：无法捕获屏幕。\n\n' +
-    'macOS 请前往：系统设置 → 隐私与安全性 → 屏幕录制 → 勾选 Focus Snap（或终端应用）\n' +
-    'Windows 请确保没有其他应用独占屏幕捕获权限'
+开启后请重启应用。`
+      : `截图失败: ${errMsg}
+
+请确保没有其他应用独占屏幕捕获权限。`
   )
 }
 
-/**
- * 从截图中裁剪指定区域
- */
-export function cropFromImage(
-  image: Electron.NativeImage,
-  rect: { x: number; y: number; width: number; height: number }
-): Electron.NativeImage {
-  return image.crop(rect)
-}
-
-/**
- * 将图片写入系统剪贴板
- */
 export function copyToClipboard(image: Electron.NativeImage): void {
   clipboard.writeImage(image)
 }
 
-/**
- * 弹出保存对话框并写入 PNG 文件
- */
 export async function saveToFile(
   image: Electron.NativeImage,
   defaultPath?: string

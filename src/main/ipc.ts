@@ -1,6 +1,6 @@
 import { ipcMain, app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { IPC, type AppSettings } from '../shared/types'
-import { captureFullScreenDesktopCapturer, copyToClipboard, saveToFile } from './screenshot'
+import { captureFullScreen, copyToClipboard, saveToFile } from './screenshot'
 import { reregisterShortcut, isShortcutRegistered, unregisterAll } from './shortcut'
 import { getSettings, setSettings } from './store'
 
@@ -21,7 +21,7 @@ export function registerIpcHandlers(cb: () => void): void {
   // ── 截图 ──
   ipcMain.handle(IPC.CAPTURE, async () => {
     try {
-      const image = await captureFullScreenDesktopCapturer()
+      const image = await captureFullScreen()
       return { success: true as const, data: image.toDataURL() }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err ?? '未知错误')
