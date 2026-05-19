@@ -3,6 +3,13 @@ import SelectionArea from './SelectionArea'
 import AnnotationCanvas from './AnnotationCanvas'
 import Toolbar from './Toolbar'
 import { useHistory } from '../hooks/useHistory'
+import { compositeFinalImage } from '../utils/drawing'
+
+function formatTimestamp(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`
+}
 import type { Rect } from '../types/annotations'
 import type { ToolType, Annotation } from '../types/annotations'
 
@@ -55,25 +62,68 @@ export default function Overlay() {
   }, [])
 
   // ── 操作处理器（用 ref 避免键盘事件闭包过期） ──
-  const handleConfirm = useCallback(() => {
-    // TODO: Phase 6 — 裁剪选区 + 合入标注 + 写入剪贴板
-    window.electronAPI.closeOverlay()
-  }, [])
+  const handleConfirm = useCallback(async () => {
+    if (!selectionRect || !screenshotUrl) return
+
+    try {
+      const dataUrl = await compositeFinalImage(
+        screenshotUrl,
+        history.annotations,
+        selectionRect,
+        sourceData
+      )
+      await window.electronAPI.saveToClipboard(dataUrl)
+      await window.electronAPI.closeOverlay()
+    } catch (err) {
+      console.error('确认截图失败:', err)
+    }
+  }, [selectionRect, screenshotUrl, history.annotations, sourceData])
+
+  const handleDoubleClick = useCallback(() => {
+    handleConfirm()
+  }, [handleConfirm])
 
   const handleCancel = useCallback(() => {
     window.electronAPI.closeOverlay()
   }, [])
 
-  const handleSave = useCallback(() => {
-    // TODO: Phase 6 — 弹出保存对话框
-  }, [])
+  const handleSave = useCallback(async () => {
+    if (!selectionRect || !screenshotUrl) return
+
+    try {
+      const dataUrl = await compositeFinalImage(
+        screenshotUrl,
+        history.annotations,
+        selectionRect,
+        sourceData
+      )
+
+      // 获取设置中的自定义保存路径
+      let defaultPath: string | undefined
+      try {
+        const settings = await window.electronAPI.getSettings()
+        if (settings.savePath) {
+          defaultPath = `${settings.savePath}/FocusSnap_${formatTimestamp()}.png`
+        }
+      } catch {
+        // 忽略，使用系统默认路径
+      }
+
+      await window.electronAPI.saveToFile(dataUrl, defaultPath)
+      // 保存后不关闭，继续编辑
+    } catch (err) {
+      console.error('保存截图失败:', err)
+    }
+  }, [selectionRect, screenshotUrl, history.annotations, sourceData])
 
   const confirmRef = useRef(handleConfirm)
   const cancelRef = useRef(handleCancel)
   const saveRef = useRef(handleSave)
+  const doubleClickRef = useRef(handleDoubleClick)
   confirmRef.current = handleConfirm
   cancelRef.current = handleCancel
   saveRef.current = handleSave
+  doubleClickRef.current = handleDoubleClick
 
   // ── 键盘快捷键 ──
   useEffect(() => {
@@ -157,6 +207,7 @@ export default function Overlay() {
       <SelectionArea
         screenshotDataUrl={screenshotUrl}
         onSelectionChange={setSelectionRect}
+        onDoubleClick={handleDoubleClick}
       />
 
       {/* 中间层：标注 */}

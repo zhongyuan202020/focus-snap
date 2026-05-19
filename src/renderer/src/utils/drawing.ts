@@ -237,3 +237,61 @@ function drawBlurShape(ctx: CanvasRenderingContext2D, ann: Annotation): void {
   if (!sourceData || ann.points.length < 2) return
   drawMosaicBlurPath(ctx, ann.points, 'blur', sourceData, ann.thickness)
 }
+
+/**
+ * 合成最终截图的裁剪结果（截图 + 标注合入）
+ * 返回裁剪后的 PNG data URL
+ */
+export function compositeFinalImage(
+  screenshotDataUrl: string,
+  annotations: Annotation[],
+  cropRect: { x: number; y: number; width: number; height: number },
+  sourceImageData?: ImageData | null
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        // 离屏 Canvas：原始截图尺寸
+        const fullCanvas = document.createElement('canvas')
+        fullCanvas.width = img.width
+        fullCanvas.height = img.height
+        const ctx = fullCanvas.getContext('2d')
+        if (!ctx) { reject(new Error('Canvas 创建失败')); return }
+
+        // 1. 绘制截图
+        ctx.drawImage(img, 0, 0, img.width, img.height)
+
+        // 2. 保存 sourceData 供马赛克/模糊使用
+        if (sourceImageData) {
+          ;(ctx.canvas as any).__sourceImageData = sourceImageData
+        }
+
+        // 3. 绘制所有标注
+        for (const ann of annotations) {
+          drawAnnotation(ctx, ann)
+        }
+
+        // 4. 裁剪选区
+        const croppedCanvas = document.createElement('canvas')
+        croppedCanvas.width = cropRect.width
+        croppedCanvas.height = cropRect.height
+        const croppedCtx = croppedCanvas.getContext('2d')
+        if (!croppedCtx) { reject(new Error('裁剪 Canvas 创建失败')); return }
+
+        croppedCtx.drawImage(
+          fullCanvas,
+          cropRect.x, cropRect.y, cropRect.width, cropRect.height,
+          0, 0, cropRect.width, cropRect.height
+        )
+
+        // 5. 导出为 PNG data URL
+        resolve(croppedCanvas.toDataURL('image/png'))
+      } catch (err) {
+        reject(err)
+      }
+    }
+    img.onerror = () => reject(new Error('截图图片加载失败'))
+    img.src = screenshotDataUrl
+  })
+}

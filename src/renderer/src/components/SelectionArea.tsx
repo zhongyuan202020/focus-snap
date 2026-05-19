@@ -12,9 +12,10 @@ import {
 interface SelectionAreaProps {
   screenshotDataUrl: string
   onSelectionChange?: (rect: Rect | null) => void
+  onDoubleClick?: () => void
 }
 
-export default function SelectionArea({ screenshotDataUrl, onSelectionChange }: SelectionAreaProps) {
+export default function SelectionArea({ screenshotDataUrl, onSelectionChange, onDoubleClick }: SelectionAreaProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const animFrameRef = useRef<number>(0)
@@ -276,6 +277,7 @@ export default function SelectionArea({ screenshotDataUrl, onSelectionChange }: 
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
+        onDoubleClick={onDoubleClick}
         onMouseLeave={handleMouseUp}
       />
       {/* 选区尺寸信息 */}
