@@ -2,7 +2,7 @@ import { Tray, Menu, app, nativeImage } from 'electron'
 
 let tray: Tray | null = null
 
-export function createTray(): Tray {
+export function createTray(onOpenSettings: () => void): Tray {
   // 16x16 简单图标（用 nativeImage 创建纯色占位图标）
   const icon = nativeImage.createEmpty()
 
@@ -12,9 +12,7 @@ export function createTray(): Tray {
   const menu = Menu.buildFromTemplate([
     {
       label: '设置',
-      click: () => {
-        // TODO: 打开设置窗口
-      }
+      click: onOpenSettings
     },
     { type: 'separator' },
     {

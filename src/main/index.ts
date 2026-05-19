@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { registerScreenshotShortcut, unregisterAll } from './shortcut'
@@ -8,6 +8,7 @@ import { getSettings } from './store'
 
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
+let settingsWindow: BrowserWindow | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -74,6 +75,42 @@ function createOverlayWindow(): BrowserWindow {
   return overlay
 }
 
+/** 创建设置窗口 */
+function createSettingsWindow(): BrowserWindow {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.focus()
+    return settingsWindow
+  }
+
+  const win = new BrowserWindow({
+    width: 480,
+    height: 520,
+    resizable: false,
+    title: 'Focus Snap 设置',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/#/settings`)
+  } else {
+    win.loadFile(join(__dirname, '../renderer/index.html'), {
+      hash: '/settings'
+    })
+  }
+
+  win.on('closed', () => {
+    settingsWindow = null
+  })
+
+  settingsWindow = win
+  return win
+}
+
 /** 启动截图流程 */
 async function startScreenshot(): Promise<void> {
   // 隐藏主窗口
@@ -98,8 +135,8 @@ app.whenReady().then(() => {
   // 创建主窗口（隐藏）
   mainWindow = createMainWindow()
 
-  // 创建系统托盘
-  createTray()
+  // 创建系统托盘（设置 → 打开设置窗口）
+  createTray(() => createSettingsWindow())
 
   // 注册 IPC 处理器
   registerIpcHandlers(startScreenshot)

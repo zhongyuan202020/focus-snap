@@ -40,6 +40,13 @@ const electronAPI = {
       throw new Error(r.error)
     }),
 
+  // ── 对话框 ──
+  selectFolder: (): Promise<string | null> =>
+    ipcRenderer.invoke(IPC.SELECT_FOLDER).then((r: any) => {
+      if (r.success) return r.data as string | null
+      throw new Error(r.error)
+    }),
+
   // ── 窗口 ──
   closeOverlay: (): Promise<void> =>
     ipcRenderer.invoke(IPC.CLOSE_OVERLAY).then((r: any) => {

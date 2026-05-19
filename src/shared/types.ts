@@ -10,6 +10,9 @@ export const IPC = {
   SAVE_SETTINGS: 'settings:save',
   CHECK_SHORTCUT: 'shortcut:check-conflict',
 
+  // 对话框
+  SELECT_FOLDER: 'dialog:select-folder',
+
   // 窗口
   CLOSE_OVERLAY: 'window:close-overlay',
   OPEN_SETTINGS: 'window:open-settings',

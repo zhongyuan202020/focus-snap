@@ -1,4 +1,4 @@
-import { ipcMain, app, BrowserWindow } from 'electron'
+import { ipcMain, app, BrowserWindow, dialog } from 'electron'
 import { IPC, type AppSettings } from '../shared/types'
 import { captureFullScreen, copyToClipboard, saveToFile } from './screenshot'
 import { reregisterShortcut, isShortcutRegistered, unregisterAll } from './shortcut'
@@ -71,6 +71,22 @@ export function registerIpcHandlers(cb: () => void): void {
     return { success: true as const, data: taken }
   })
 
+  // ── 对话框 ──
+  ipcMain.handle(IPC.SELECT_FOLDER, async () => {
+    try {
+      const win = BrowserWindow.getFocusedWindow()
+      const result = await dialog.showOpenDialog(win ?? undefined, {
+        properties: ['openDirectory']
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: true as const, data: null }
+      }
+      return { success: true as const, data: result.filePaths[0] }
+    } catch (err) {
+      return { success: false as const, error: `选择文件夹失败: ${(err as Error).message}` }
+    }
+  })
+
   // ── 窗口 ──
   ipcMain.handle(IPC.CLOSE_OVERLAY, () => {
     const win = BrowserWindow.getFocusedWindow()
@@ -81,7 +97,7 @@ export function registerIpcHandlers(cb: () => void): void {
   })
 
   ipcMain.handle(IPC.OPEN_SETTINGS, () => {
-    // TODO: 打开设置窗口
+    // 由 main/index.ts 处理
     return { success: true as const }
   })
 
