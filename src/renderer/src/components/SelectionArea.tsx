@@ -50,17 +50,18 @@ export default function SelectionArea({ screenshotDataUrl, onSelectionChange, on
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
     ctx.fillRect(0, 0, w, h)
 
-    // 3. 如果有选区，挖空选区部分
+    // 3. 如果有选区，用 clip 取反 — 暗色蒙层只覆盖选区外部
     if (rect) {
       const { x, y, width, height } = rect
+
+      // 用 evenodd clip 制造"全屏 - 选区"的蒙版
       ctx.save()
-
-      // 用 globalCompositeOperation 挖洞
-      ctx.globalCompositeOperation = 'destination-out'
-      ctx.fillStyle = 'rgba(0, 0, 0, 1)'
-      ctx.fillRect(x, y, width, height)
-
-      // 恢复合成模式
+      ctx.beginPath()
+      ctx.rect(0, 0, w, h)           // 外圈：整个屏幕
+      ctx.rect(x, y, width, height)  // 内圈：选区（方向相反，evenodd 自动挖洞）
+      ctx.clip('evenodd')
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+      ctx.fillRect(0, 0, w, h)
       ctx.restore()
 
       // 4. 绘制选区边框（亮色虚线）
