@@ -1,41 +1,35 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useState } from 'react'
+import SelectionArea from './SelectionArea'
 
 /**
- * 全屏遮罩窗口（Phase 2 实现选区交互和编辑功能）
- * 当前为占位组件，验证渲染流程
+ * 全屏遮罩窗口 — 截图后显示，支持选区交互
  */
 export default function Overlay() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    // 设置 canvas 尺寸为屏幕大小
-    canvas.width = window.screen.width
-    canvas.height = window.screen.height
-
-    // 加载截图并绘制
-    window.electronAPI.captureScreen().then((dataUrl) => {
-      const img = new Image()
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0)
-        // 绘制半透明暗色蒙层
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-      }
-      img.src = dataUrl
+    window.electronAPI.captureScreen().then(setScreenshotUrl).catch((err) => {
+      console.error('截图失败:', err)
+      setError(err.message || '截图失败')
     })
   }, [])
 
-  return (
-    <canvas
-      ref={canvasRef}
-      className="fixed inset-0 cursor-crosshair"
-      style={{ width: '100vw', height: '100vh' }}
-    />
-  )
+  if (error) {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-black/80 text-white text-lg">
+        {error}
+      </div>
+    )
+  }
+
+  if (!screenshotUrl) {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-black/80 text-white">
+        正在截取屏幕...
+      </div>
+    )
+  }
+
+  return <SelectionArea screenshotDataUrl={screenshotUrl} />
 }
