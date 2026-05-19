@@ -1,4 +1,4 @@
-import { ipcMain, app, BrowserWindow, dialog } from 'electron'
+import { ipcMain, app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { IPC, type AppSettings } from '../shared/types'
 import { captureFullScreen, copyToClipboard, saveToFile } from './screenshot'
 import { reregisterShortcut, isShortcutRegistered, unregisterAll } from './shortcut'
@@ -21,7 +21,6 @@ export function registerIpcHandlers(cb: () => void): void {
 
   ipcMain.handle(IPC.SAVE_CLIPBOARD, async (_event, dataUrl: string) => {
     try {
-      const { nativeImage } = require('electron')
       const image = nativeImage.createFromDataURL(dataUrl)
       copyToClipboard(image)
       return { success: true as const }
@@ -32,7 +31,6 @@ export function registerIpcHandlers(cb: () => void): void {
 
   ipcMain.handle(IPC.SAVE_FILE, async (_event, dataUrl: string, defaultPath?: string) => {
     try {
-      const { nativeImage } = require('electron')
       const image = nativeImage.createFromDataURL(dataUrl)
       const result = await saveToFile(image, defaultPath)
       return { success: true as const, data: result }

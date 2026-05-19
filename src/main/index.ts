@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { registerScreenshotShortcut, unregisterAll } from './shortcut'
@@ -37,7 +37,6 @@ function createMainWindow(): BrowserWindow {
 
 /** 创建全屏遮罩窗口（截图时调用） */
 function createOverlayWindow(): BrowserWindow {
-  const { screen } = require('electron')
   const primaryDisplay = screen.getPrimaryDisplay()
   const { width, height } = primaryDisplay.size
 
